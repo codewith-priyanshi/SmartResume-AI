@@ -1,15 +1,16 @@
-
 import streamlit as st
-
+from skill_gap_analyzer import analyze_skill_gaps
 from resume_parser import extract_resume_text
 from skills_analyzer import analyze_resume
-
+from resume_rewriter import rewrite_resume_bullet
+from summary_generator import generate_resume_summary
 from career_assistant import (
     generate_interview_questions,
     generate_resume_suggestions
 )
 
 from pdf_report import generate_pdf_report
+from llm_engine import generate_resume_analysis
 
 from career_advisor import (
     get_career_recommendations,
@@ -17,10 +18,12 @@ from career_advisor import (
     get_skill_recommendations
 )
 
+from hybrid_matcher import calculate_hybrid_score
 
-# --------------------------------
+
+# ==========================================
 # PAGE CONFIGURATION
-# --------------------------------
+# ==========================================
 
 st.set_page_config(
     page_title="SmartResume AI",
@@ -30,9 +33,9 @@ st.set_page_config(
 )
 
 
-# --------------------------------
+# ==========================================
 # DARK DASHBOARD CSS
-# --------------------------------
+# ==========================================
 
 st.markdown("""
 <style>
@@ -96,7 +99,6 @@ p, label, span {
 .stButton > button:hover {
     background: linear-gradient(90deg, #4F46E5, #7C3AED);
     color: white;
-    border: none;
 }
 
 .stDownloadButton > button {
@@ -106,11 +108,6 @@ p, label, span {
     border-radius: 10px;
     width: 100%;
     font-weight: 600;
-}
-
-.stDownloadButton > button:hover {
-    background: #1D4ED8;
-    color: white;
 }
 
 [data-testid="stMetric"] {
@@ -138,9 +135,9 @@ hr {
 """, unsafe_allow_html=True)
 
 
-# --------------------------------
+# ==========================================
 # SESSION STATE
-# --------------------------------
+# ==========================================
 
 if "analysis" not in st.session_state:
     st.session_state["analysis"] = None
@@ -149,9 +146,9 @@ if "career_recommendations" not in st.session_state:
     st.session_state["career_recommendations"] = None
 
 
-# --------------------------------
+# ==========================================
 # SIDEBAR
-# --------------------------------
+# ==========================================
 
 with st.sidebar:
 
@@ -171,7 +168,9 @@ with st.sidebar:
             "Resume Analysis",
             "Interview Prep",
             "Career Assistant",
-            "About Project"
+            "About Project",
+            "Resume Rewriter",
+            "AI Summary Generator"
         ]
     )
 
@@ -190,9 +189,9 @@ with st.sidebar:
     )
 
 
-# --------------------------------
+# ==========================================
 # HEADER
-# --------------------------------
+# ==========================================
 
 st.markdown(
     "<h1>Welcome to SmartResume AI ✦</h1>",
@@ -210,9 +209,9 @@ st.markdown(
 st.divider()
 
 
-# --------------------------------
+# ==========================================
 # DASHBOARD PAGE
-# --------------------------------
+# ==========================================
 
 if page == "Dashboard":
 
@@ -224,7 +223,7 @@ if page == "Dashboard":
         st.metric("Platform", "AI Powered")
 
     with col2:
-        st.metric("Analysis", "Resume Matching")
+        st.metric("Analysis", "Hybrid AI Matching")
 
     with col3:
         st.metric("Preparation", "Interview Ready")
@@ -238,21 +237,18 @@ if page == "Dashboard":
     with col1:
 
         st.markdown("#### 📄 Resume Analysis")
-
         st.write(
             "Analyze your resume and calculate its "
             "compatibility with a job description."
         )
 
         st.markdown("#### 🎯 Skills Matching")
-
         st.write(
             "Identify matched skills and discover "
             "skills missing from your resume."
         )
 
         st.markdown("#### 🚀 Career Assistant")
-
         st.write(
             "Discover suitable career options and "
             "get personalized learning roadmaps."
@@ -261,24 +257,27 @@ if page == "Dashboard":
     with col2:
 
         st.markdown("#### 💡 Resume Improvement")
-
         st.write(
             "Get suggestions to improve your resume "
             "according to job requirements."
         )
 
         st.markdown("#### 🎤 Interview Preparation")
-
         st.write(
             "Generate technical and HR interview "
             "questions based on the job role."
         )
 
-        st.markdown("####  📈 Resume Strength Analysis")
-
+        st.markdown("#### 📈 Resume Strength Analysis")
         st.write(
             "Check important resume sections and "
             "identify areas that need improvement."
+        )
+
+        st.markdown("#### 🧠 Local LLM Intelligence")
+        st.write(
+            "Get detailed resume analysis using "
+            "the Qwen language model."
         )
 
     st.divider()
@@ -289,9 +288,9 @@ if page == "Dashboard":
     )
 
 
-# --------------------------------
+# ==========================================
 # RESUME ANALYSIS PAGE
-# --------------------------------
+# ==========================================
 
 elif page == "Resume Analysis":
 
@@ -325,8 +324,6 @@ elif page == "Resume Analysis":
 
     st.write("")
 
-    # ANALYZE AND CLEAR BUTTONS
-
     col_analyze, col_clear = st.columns(2)
 
     with col_analyze:
@@ -344,17 +341,18 @@ elif page == "Resume Analysis":
             use_container_width=True
         )
 
-    # CLEAR PREVIOUS ANALYSIS
+    # CLEAR ANALYSIS
 
     if clear_button:
 
         st.session_state["analysis"] = None
-
         st.session_state["career_recommendations"] = None
 
         st.rerun()
 
+    # ======================================
     # ANALYZE RESUME
+    # ======================================
 
     if analyze_button:
 
@@ -370,49 +368,103 @@ elif page == "Resume Analysis":
 
             try:
 
-                with st.spinner("Analyzing your resume..."):
+                with st.spinner("Extracting resume text..."):
 
                     resume_text = extract_resume_text(uploaded_file)
 
-                    if not resume_text.strip():
+                if not resume_text or not resume_text.strip():
 
-                        st.warning(
-                            "No text found. Please check your resume."
-                        )
+                    st.warning(
+                        "No text found. Please check your resume."
+                    )
 
-                    else:
+                else:
+
+                    with st.spinner("Running traditional analysis..."):
 
                         result = analyze_resume(
                             resume_text,
                             job_description
                         )
 
-                        interview_result = generate_interview_questions(
-                            job_description
-                        )
+                    # HYBRID MATCHING ENGINE
 
-                        improvement_result = generate_resume_suggestions(
+                    with st.spinner(
+                        "Running Hybrid AI Matching Engine..."
+                    ):
+
+                        hybrid_result = calculate_hybrid_score(
                             resume_text,
-                            job_description
+                            job_description,
+                            result
                         )
 
-                        st.session_state["analysis"] = {
-                            "result": result,
-                            "interview": interview_result,
-                            "improvement": improvement_result,
-                            "resume_text": resume_text
-                        }
+                    # INTERVIEW QUESTIONS
 
-                        st.session_state["career_recommendations"] = None
+                    interview_result = generate_interview_questions(
+                        job_description
+                    )
 
-                        st.success("Resume analysis completed!")
+                    # RESUME SUGGESTIONS
+
+                    improvement_result = generate_resume_suggestions(
+                        resume_text,
+                        job_description
+                    )
+
+                     # LOCAL LLM ANALYSIS
+
+                    with st.spinner(
+                        "Qwen AI is analyzing your resume..."
+                    ):
+
+                        llm_result = generate_resume_analysis(
+                            resume_text,
+                            job_description,
+                            hybrid_result
+                        )
+
+                    # PERSONALIZED SKILL GAP ANALYSIS
+
+                    skill_gap_result = analyze_skill_gaps(
+                        result["resume_skills"],
+                        result["missing_skills"]
+                    )
+
+                    # SAVE RESULTS
+
+                    st.session_state["analysis"] = {
+
+                        "result": result,
+
+                        "hybrid": hybrid_result,
+
+                        "interview": interview_result,
+
+                        "improvement": improvement_result,
+
+                        "llm_analysis": llm_result,
+
+                        "skill_gap": skill_gap_result,
+
+                        "resume_text": resume_text
+
+                    }
+
+                    st.session_state["career_recommendations"] = None
+
+                    st.success(
+                        "Resume analysis completed successfully!"
+                    )
 
             except Exception as e:
 
                 st.error(f"Something went wrong: {e}")
 
 
-    # DISPLAY ANALYSIS RESULTS
+    # ======================================
+    # DISPLAY RESULTS
+    # ======================================
 
     if st.session_state["analysis"] is not None:
 
@@ -420,60 +472,127 @@ elif page == "Resume Analysis":
 
         result = data["result"]
 
+        hybrid = data["hybrid"]
+
         interview_result = data["interview"]
 
         improvement_result = data["improvement"]
 
+        llm_result = data.get("llm_analysis", {})
+
         resume_text = data["resume_text"]
+
+        score = hybrid["hybrid_score"]
 
         st.divider()
 
         st.markdown("## 📊 Resume Analysis Results")
 
-        score = result["score"]
+
+        # ==================================
+        # HYBRID AI MATCHING ENGINE
+        # ==================================
+
+        st.markdown("## 🧠 Hybrid AI Matching Analysis")
+
+        st.caption(
+            "Combined analysis using TF-IDF, "
+            "Sentence Transformers and Skill Matching."
+        )
 
         if score >= 75:
 
-            st.success("Excellent! Your resume is a good match.")
+            st.success(
+                "Excellent! Your resume shows a strong match."
+            )
 
         elif score >= 50:
 
-            st.warning("Moderate match. Some improvements are needed.")
+            st.warning(
+                "Moderate match. Some improvements are needed."
+            )
 
         else:
 
-            st.error("Low match. Your resume needs improvement.")
+            st.error(
+                "Your resume needs further improvement."
+            )
 
         # SCORE CARDS
 
-        col1, col2, col3 = st.columns(3)
+        col1, col2, col3, col4 = st.columns(4)
 
         with col1:
 
             st.metric(
-                "Resume Effectiveness",
-                f"{score}%"
+                "Final Hybrid Score",
+                f'{hybrid["hybrid_score"]}%'
             )
 
         with col2:
 
             st.metric(
-                "Text Similarity",
-                f'{result["similarity"]}%'
+                "TF-IDF Score",
+                f'{hybrid["tfidf_score"]}%'
             )
 
         with col3:
 
             st.metric(
-                "Skill Match",
-                f'{result["skill_score"]}%'
+                "Semantic Score",
+                f'{hybrid["semantic_score"]}%'
             )
 
-        st.progress(max(0, min(100, score)) / 100)
+        with col4:
+
+            st.metric(
+                "Skill Match",
+                f'{hybrid["skill_score"]}%'
+            )
+
+        st.progress(
+            max(0, min(100, score)) / 100
+        )
+
+        # SCORE BREAKDOWN GRAPH
+
+        st.markdown("### 📈 Matching Score Breakdown")
+
+        chart_data = {
+            "Matching Technique": [
+                "TF-IDF",
+                "Semantic Matching",
+                "Skill Matching"
+            ],
+
+            "Score": [
+                hybrid["tfidf_score"],
+                hybrid["semantic_score"],
+                hybrid["skill_score"]
+            ]
+        }
+
+        st.bar_chart(
+    {
+        "Score": {
+            "TF-IDF": hybrid["tfidf_score"],
+            "Semantic": hybrid["semantic_score"],
+            "Skill Matching": hybrid["skill_score"]
+        }
+    }
+)
+
+        st.caption(
+            "Hybrid score = 30% TF-IDF + 40% Semantic + 30% Skills. "
+            "This is an indicative matching score, not a hiring probability."
+        )
 
         st.divider()
 
+
+        # ==================================
         # MATCHED AND MISSING SKILLS
+        # ==================================
 
         col1, col2 = st.columns(2)
 
@@ -484,7 +603,6 @@ elif page == "Resume Analysis":
             if result["matched_skills"]:
 
                 for skill in result["matched_skills"]:
-
                     st.success(skill)
 
             else:
@@ -498,7 +616,6 @@ elif page == "Resume Analysis":
             if result["missing_skills"]:
 
                 for skill in result["missing_skills"]:
-
                     st.error(skill)
 
             else:
@@ -507,22 +624,212 @@ elif page == "Resume Analysis":
 
         st.divider()
 
+
+        # ==================================
         # RESUME IMPROVEMENT
+        # ==================================
 
         st.markdown("## 💡 Resume Improvement Suggestions")
 
         for suggestion in result["suggestions"]:
-
             st.info(suggestion)
 
         for suggestion in improvement_result["suggestions"]:
-
             st.info(suggestion)
 
 
-        # --------------------------------
+        # ==================================
+        # LOCAL LLM RESUME INTELLIGENCE
+        # ==================================
+
+        st.divider()
+
+        st.markdown("## 🧠 Qwen AI Resume Intelligence")
+
+        st.caption(
+            "Analysis generated locally using Qwen 2.5:3B "
+            "through Ollama."
+        )
+
+        if isinstance(llm_result, dict) and "error" in llm_result:
+
+            st.warning(llm_result["error"])
+
+            st.caption(
+                "Traditional resume analysis is still available. "
+                "Check that Ollama is running and analyze again."
+            )
+
+        elif isinstance(llm_result, dict) and llm_result:
+
+            st.markdown("### 📝 AI Resume Summary")
+
+            st.write(
+                llm_result.get(
+                    "resume_summary",
+                    "Not provided."
+                )
+            )
+
+            st.markdown("### 🎯 Job Match Analysis")
+
+            st.write(
+                llm_result.get(
+                    "job_match_analysis",
+                    "Not provided."
+                )
+            )
+
+            col1, col2 = st.columns(2)
+
+            with col1:
+
+                st.markdown("### 💪 AI-Identified Strengths")
+
+                strengths = llm_result.get("strengths", [])
+
+                if strengths:
+
+                    for item in strengths:
+                        st.success(str(item))
+
+                else:
+
+                    st.info("No strengths returned.")
+
+            with col2:
+
+                st.markdown("### 🔍 AI-Identified Weaknesses")
+
+                weaknesses = llm_result.get("weaknesses", [])
+
+                if weaknesses:
+
+                    for item in weaknesses:
+                        st.warning(str(item))
+
+                else:
+
+                    st.info("No weaknesses returned.")
+
+            st.markdown("### 📌 AI-Identified Missing Skills")
+
+            missing_ai_skills = llm_result.get(
+                "missing_skills",
+                []
+            )
+
+            if missing_ai_skills:
+
+                for item in missing_ai_skills:
+                    st.error(str(item))
+
+            else:
+
+                st.success(
+                    "No missing skills reported by the model."
+                )
+
+            st.markdown(
+                "### 🚀 Personalized AI Improvement Suggestions"
+            )
+
+            ai_suggestions = llm_result.get(
+                "improvement_suggestions",
+                []
+            )
+
+            if ai_suggestions:
+
+                for item in ai_suggestions:
+                    st.info(str(item))
+
+            else:
+
+                st.info("No additional suggestions returned.")
+
+            st.markdown("### 🎤 AI-Generated Interview Questions")
+
+            ai_questions = llm_result.get(
+                "interview_questions",
+                []
+            )
+
+            if ai_questions:
+
+                for i, question in enumerate(ai_questions, 1):
+                    st.write(f"**Q{i}.** {question}")
+
+            else:
+
+                st.info("No interview questions returned.")
+
+        else:
+
+            st.info(
+                "Run resume analysis to generate the local LLM report."
+            )
+
+        
+        # ==================================
+        # PERSONALIZED SKILL GAP ANALYSIS
+        # ==================================
+
+        st.divider()
+
+        st.markdown("## 🎯 Personalized Skill Gap Analysis")
+
+        skill_gap = data.get("skill_gap", {})
+
+        col1, col2, col3 = st.columns(3)
+
+        with col1:
+            st.metric(
+                "High Priority",
+                len(skill_gap.get("high_priority", []))
+            )
+
+        with col2:
+            st.metric(
+                "Medium Priority",
+                len(skill_gap.get("medium_priority", []))
+            )
+
+        with col3:
+            st.metric(
+                "Low Priority",
+                len(skill_gap.get("low_priority", []))
+            )
+
+        st.markdown("### 🔴 High Priority Skills")
+
+        for skill in skill_gap.get("high_priority", []):
+            st.error(f"⚠️ {skill}")
+
+        st.markdown("### 🟡 Medium Priority Skills")
+
+        for skill in skill_gap.get("medium_priority", []):
+            st.warning(f"📌 {skill}")
+
+        st.markdown("### 🟢 Low Priority Skills")
+
+        for skill in skill_gap.get("low_priority", []):
+            st.info(f"📚 {skill}")
+
+        st.markdown("### 💡 Personalized Learning Recommendations")
+
+        for item in skill_gap.get("recommendations", []):
+
+            with st.expander(
+                f'{item["skill"]} — {item["priority"]} Priority'
+            ):
+
+                st.write(item["recommendation"])
+
+
+        # ==================================
         # RESUME STRENGTH ANALYSIS
-        # --------------------------------
+        # ==================================
 
         st.divider()
 
@@ -531,24 +838,36 @@ elif page == "Resume Analysis":
         resume_lower = resume_text.lower()
 
         sections = {
+
             "Contact Information": [
                 "email", "phone", "contact"
             ],
+
             "Education": [
                 "education", "degree", "university", "college"
             ],
+
             "Technical Skills": [
                 "skills", "technical skills", "programming"
             ],
+
             "Projects": [
                 "projects", "project"
             ],
+
             "Experience / Internship": [
                 "experience", "internship", "intern"
             ],
+
             "Certifications": [
-             "certification","certifications","certificate","certificates","courses","training"
-             ]
+                "certification",
+                "certifications",
+                "certificate",
+                "certificates",
+                "courses",
+                "training"
+            ]
+
         }
 
         section_results = {}
@@ -632,7 +951,10 @@ elif page == "Resume Analysis":
 
         st.divider()
 
+
+        # ==================================
         # INTERVIEW QUESTIONS
+        # ==================================
 
         st.markdown("## 🎤 Interview Questions Generator")
 
@@ -660,23 +982,30 @@ elif page == "Resume Analysis":
 
         st.divider()
 
-        # PDF DOWNLOAD
+
+        # ==================================
+        # PDF DOWNLOAD WITH HYBRID SCORE
+        # ==================================
 
         st.markdown("## 📥 Download Analysis Report")
 
         try:
 
+            report_result = result.copy()
+
+            report_result["score"] = hybrid["hybrid_score"]
+
             pdf_file = generate_pdf_report(
-    result,
-    improvement_result,
-    interview_result,
-    {
-        "score": strength_score,
-        "completed_sections": completed_sections,
-        "total_sections": total_sections,
-        "sections": section_results
-    }
-)
+                report_result,
+                improvement_result,
+                interview_result,
+                {
+                    "score": strength_score,
+                    "completed_sections": completed_sections,
+                    "total_sections": total_sections,
+                    "sections": section_results
+                }
+            )
 
             st.download_button(
                 label="Download Resume Analysis Report (PDF)",
@@ -690,7 +1019,10 @@ elif page == "Resume Analysis":
 
             st.error(f"PDF generation error: {e}")
 
+
+        # ==================================
         # RESUME DETAILS
+        # ==================================
 
         with st.expander("View Detected Resume Skills"):
 
@@ -705,9 +1037,9 @@ elif page == "Resume Analysis":
             )
 
 
-# --------------------------------
+# ==========================================
 # INTERVIEW PREP PAGE
-# --------------------------------
+# ==========================================
 
 elif page == "Interview Prep":
 
@@ -757,9 +1089,9 @@ elif page == "Interview Prep":
                 st.write(f"**Q{i}.** {question}")
 
 
-# --------------------------------
+# ==========================================
 # CAREER ASSISTANT PAGE
-# --------------------------------
+# ==========================================
 
 elif page == "Career Assistant":
 
@@ -851,8 +1183,6 @@ elif page == "Career Assistant":
 
             st.divider()
 
-            # ALL CAREER ROLES
-
             st.markdown("### 📊 Career Role Matching")
 
             for item in recommendations:
@@ -874,7 +1204,6 @@ elif page == "Career Assistant":
                         if item["matched_skills"]:
 
                             for skill in item["matched_skills"]:
-
                                 st.success(skill)
 
                         else:
@@ -888,7 +1217,6 @@ elif page == "Career Assistant":
                         if item["missing_skills"]:
 
                             for skill in item["missing_skills"]:
-
                                 st.warning(skill)
 
                         else:
@@ -896,8 +1224,6 @@ elif page == "Career Assistant":
                             st.success("All listed skills matched!")
 
             st.divider()
-
-            # SKILL RECOMMENDATIONS
 
             st.markdown("## 📚 Recommended Skills to Learn")
 
@@ -915,7 +1241,6 @@ elif page == "Career Assistant":
                 if skill_result["missing_skills"]:
 
                     for skill in skill_result["missing_skills"]:
-
                         st.info(f"Learn {skill}")
 
                 else:
@@ -926,8 +1251,6 @@ elif page == "Career Assistant":
                     )
 
             st.divider()
-
-            # CAREER ROADMAP
 
             st.markdown("## 🗺️ Your Career Learning Roadmap")
 
@@ -974,10 +1297,142 @@ elif page == "Career Assistant":
             )
 
 
-# --------------------------------
+# ==========================================
 # ABOUT PROJECT PAGE
-# --------------------------------
+# ==========================================
+elif page == "Resume Rewriter":
 
+    st.subheader("✍️ AI-Powered Resume Rewriter")
+
+    st.write(
+        "Enter an existing resume bullet point and optionally a job description. "
+        "Qwen AI will rewrite it professionally without inventing achievements."
+    )
+
+    original_text = st.text_area(
+        "Original Resume Bullet Point",
+        height=130,
+        placeholder="Example: Worked on a Python project..."
+    )
+
+    rewrite_jd = st.text_area(
+        "Target Job Description (Optional)",
+        height=180,
+        placeholder="Paste the job description here..."
+    )
+
+    if st.button(
+        "✦ Rewrite Resume Bullet",
+        type="primary",
+        use_container_width=True
+    ):
+
+        if not original_text.strip():
+
+            st.warning("Please enter a resume sentence.")
+
+        else:
+
+            with st.spinner("Qwen AI is improving your resume bullet..."):
+
+                rewrite_result = rewrite_resume_bullet(
+                    original_text,
+                    rewrite_jd
+                )
+
+            if "error" in rewrite_result:
+
+                st.error(rewrite_result["error"])
+
+            else:
+
+                st.markdown("### Original Statement")
+
+                st.write(
+                    rewrite_result.get("original_text", original_text)
+                )
+
+                st.markdown("### ✨ Improved Resume Bullet")
+
+                improved_text = rewrite_result.get(
+                    "improved_text",
+                    "No improved text returned."
+                )
+
+                st.success(improved_text)
+
+                st.code(improved_text)
+
+                st.markdown("### 💡 What Was Improved")
+
+                st.write(
+                    rewrite_result.get(
+                        "explanation",
+                        "No explanation returned."
+                    )
+                )
+
+elif page == "AI Summary Generator":
+
+    st.subheader("✨ AI-Powered Resume Summary Generator")
+
+    st.write(
+        "Generate a professional, ATS-friendly resume summary "
+        "using your resume and target job description."
+    )
+
+    if st.session_state.get("analysis"):
+
+        resume_text = st.session_state["analysis"].get(
+            "resume_text", ""
+        )
+
+    else:
+        resume_text = ""
+    if resume_text:
+        st.success("Previously analyzed resume detected!")
+        summary_jd = st.text_area(
+            "Target Job Description",
+            height=180,
+            placeholder="Paste the job description here..."
+        )
+        if st.button("Generate Summary From My Resume", type="primary"):
+
+            with st.spinner("Qwen AI is generating your professional summary..."):
+
+                summary_result = generate_resume_summary(
+                  resume_text,
+                  summary_jd
+            )
+
+            if "error" in summary_result:
+                st.error(summary_result["error"])
+
+            else:
+                st.markdown("### ✨ Professional Summary")
+
+                st.success(
+                    summary_result.get("professional_summary", "")
+                )
+
+                st.markdown("### 💪 Key Strengths")
+
+                for strength in summary_result.get("key_strengths", []):
+                    st.write(f"• {strength}")
+
+                st.markdown("### 🎯 Suggested Resume Headline")
+
+                headline = summary_result.get("suggested_headline", "")
+                st.info(headline)
+                st.code(headline)
+
+    else:
+        st.info(
+            "Please analyze your resume first from the Resume Analysis page. "
+            "Your analyzed resume will be used here."
+        )
+
+                
 elif page == "About Project":
 
     st.subheader("About SmartResume AI")
@@ -994,6 +1449,11 @@ elif page == "About Project":
         "Python",
         "Streamlit",
         "Machine Learning",
+        "Local LLM (Qwen 2.5:3B via Ollama)",
+        "Natural Language Processing (NLP)",
+        "Sentence Transformers",
+        "all-MiniLM-L6-v2",
+        "Hybrid AI Matching Engine",
         "TF-IDF",
         "Cosine Similarity",
         "Scikit-learn",
@@ -1012,7 +1472,11 @@ elif page == "About Project":
 
     features = [
         "Resume Analysis",
-        "Job Description Matching",
+        "Local LLM-Powered Resume Intelligence",
+        "AI-Generated Resume Summary and Feedback",
+        "Hybrid AI Job Description Matching",
+        "Semantic Resume Matching",
+        "TF-IDF Text Similarity",
         "Skills Gap Analysis",
         "Resume Improvement Suggestions",
         "Resume Strength Analysis",
